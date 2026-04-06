@@ -1,0 +1,31 @@
+{
+  "name": "bubies-starcrew",
+  "version": "0.0.0",
+  "private": true,
+  "description": "BUBIES: STARCREW — monorepo (web + API + shared)",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm exec concurrently -- -n shared,web,server -c yellow,cyan,magenta \"npm run dev -w @bubies/shared\" \"npm run dev -w @bubies/web\" \"npm run dev -w @bubies/server\"",
+    "build": "npm run build -w @bubies/shared && npm run build -w @bubies/server && npm run build -w @bubies/web",
+    "start": "npm exec concurrently -- -n web,server -c cyan,magenta \"npm run start -w @bubies/web\" \"npm run start -w @bubies/server\"",
+    "lint": "npm run lint -w @bubies/web",
+    "db:generate": "npm run db:generate -w @bubies/server",
+    "db:push": "npm run db:push -w @bubies/server",
+    "db:migrate": "npm run db:migrate -w @bubies/server",
+    "db:migrate:deploy": "npm run db:migrate:deploy -w @bubies/server",
+    "db:seed": "npm run db:seed -w @bubies/server"
+  },
+  "engines": {
+    "node": ">=18.18"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0"
+  },
+  "postinstall": "npm run build -w @bubies/shared && npm run db:generate -w @bubies/server",
+  "overrides": {
+    "eslint-visitor-keys": "4.2.0"
+  }
+}

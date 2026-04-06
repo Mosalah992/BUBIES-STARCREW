@@ -1,0 +1,33 @@
+{
+  "name": "@bubies/server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --import tsx --watch src/index.ts",
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "db:generate": "npx dotenv-cli -e ../../.env -e .env -- npx prisma generate",
+    "db:push": "npx dotenv-cli -e ../../.env -e .env -- npx prisma db push",
+    "db:migrate": "npx dotenv-cli -e ../../.env -e .env -- npx prisma migrate dev",
+    "db:migrate:deploy": "npx dotenv-cli -e ../../.env -e .env -- npx prisma migrate deploy",
+    "db:seed": "npx dotenv-cli -e ../../.env -e .env -- npx prisma db seed"
+  },
+  "prisma": {
+    "seed": "npx tsx prisma/seed.ts"
+  },
+  "dependencies": {
+    "@bubies/shared": "*",
+    "@fastify/cors": "^9.0.1",
+    "@prisma/client": "^6.1.0",
+    "dotenv": "^16.4.7",
+    "fastify": "^4.28.1",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "dotenv-cli": "^7.4.4",
+    "prisma": "^6.1.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  }
+}

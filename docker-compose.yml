@@ -1,0 +1,20 @@
+services:
+  api:
+    build: .
+    ports:
+      - "3001:3001"
+    environment:
+      DATABASE_URL: file:/data/starcrew.db
+      SERVER_HOST: "0.0.0.0"
+      SERVER_PORT: "3001"
+      NODE_ENV: production
+      OLLAMA_BASE_URL: http://host.docker.internal:11434
+      OLLAMA_MODEL: mistral:latest
+      OLLAMA_TIMEOUT_MS: "120000"
+      # Set CORS_ORIGIN to your deployed frontend origin in production.
+      # CORS_ORIGIN: https://your-app.example.com
+    volumes:
+      - starcrew-sqlite:/data
+
+volumes:
+  starcrew-sqlite:

@@ -1,0 +1,262 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// --- Enums (stored as TEXT in SQLite) ---
+
+enum AgentRole {
+  GARDENER
+  DOCTOR
+  TECHNICIAN
+  SLACKER
+}
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  DONE
+  FAILED
+  CANCELLED
+}
+
+enum ActionOutcome {
+  SUCCESS
+  FAIL
+  PARTIAL
+}
+
+enum IncidentStatus {
+  OPEN
+  ACKNOWLEDGED
+  RESOLVED
+}
+
+enum EventKind {
+  SYSTEM
+  SIMULATION
+  AGENT
+  INCIDENT
+  TASK
+}
+
+// --- Core world ---
+
+model Station {
+  id        String   @id @default(cuid())
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  rooms               Room[]
+  agents              Agent[]
+  eventLogs           EventLog[]
+  incidents           Incident[]
+  tasks               Task[]
+  resourceStates      ResourceState[]
+  simulationState     SimulationState?
+  agentActionHistory  AgentActionHistory[]
+}
+
+model Room {
+  id          String   @id @default(cuid())
+  stationId   String
+  name        String
+  sortOrder   Int      @default(0)
+  /// Loose gameplay / atmosphere notes persisted for the room
+  description String   @default("")
+  /// JSON string: lighting, temperature band, hazards, etc.
+  stateJson   String   @default("{}")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  station Station @relation(fields: [stationId], references: [id], onDelete: Cascade)
+
+  agentsHere Agent[]    @relation("AgentCurrentRoom")
+  eventLogs  EventLog[]
+  incidents  Incident[]
+  tasks      Task[]     @relation("TaskTargetRoom")
+  resources            ResourceState[]
+  agentActionHistories AgentActionHistory[]
+
+  @@unique([stationId, name])
+  @@index([stationId])
+}
+
+model Agent {
+  id             String    @id @default(cuid())
+  stationId      String
+  displayName    String
+  role           AgentRole
+  currentRoomId  String?
+  /// Free-form status line for UI (e.g. "idle", "working")
+  activityStatus String    @default("idle")
+  /// When false, /agents/:id/run and run-all skip LLM + actions (manual / scripted control).
+  autonomyEnabled Boolean  @default(true)
+  /// JSON string for HUD / future stats
+  stateJson      String    @default("{}")
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  station     Station        @relation(fields: [stationId], references: [id], onDelete: Cascade)
+  currentRoom Room?          @relation("AgentCurrentRoom", fields: [currentRoomId], references: [id])
+  memories    AgentMemory[]
+  speechLogs  AgentSpeechLog[]
+  eventLogs              EventLog[]
+  tasks                  Task[]
+  agentActionHistories   AgentActionHistory[]
+
+  @@unique([stationId, displayName])
+  @@index([stationId])
+  @@index([currentRoomId])
+}
+
+model AgentMemory {
+  id        String   @id @default(cuid())
+  agentId   String
+  body      String
+  salience  Int      @default(0)
+  createdAt DateTime @default(now())
+
+  agent Agent @relation(fields: [agentId], references: [id], onDelete: Cascade)
+
+  @@index([agentId])
+}
+
+/// In-character lines + intent snippets from each agent runtime step (for UI / feed context).
+model AgentSpeechLog {
+  id                String   @id @default(cuid())
+  stationId         String
+  agentId           String
+  /// Optional spoken line (flavor only — world effects come from action/reason).
+  speech            String   @default("")
+  /// Short internal rationale from the structured decision.
+  reason            String   @default("")
+  actionKey         String   @default("")
+  outcome           String   @default("")
+  tickCount         Int?
+  chatterTargetName String?
+  createdAt         DateTime @default(now())
+
+  agent Agent @relation(fields: [agentId], references: [id], onDelete: Cascade)
+
+  @@index([agentId, createdAt])
+  @@index([stationId])
+}
+
+model EventLog {
+  id         String    @id @default(cuid())
+  stationId  String
+  occurredAt DateTime  @default(now())
+  kind       EventKind
+  message    String
+  payload    String    @default("{}")
+  agentId    String?
+  roomId     String?
+  incidentId String?
+
+  station  Station   @relation(fields: [stationId], references: [id], onDelete: Cascade)
+  agent    Agent?    @relation(fields: [agentId], references: [id])
+  room     Room?     @relation(fields: [roomId], references: [id])
+  incident Incident? @relation(fields: [incidentId], references: [id])
+
+  @@index([stationId, occurredAt])
+  @@index([stationId])
+}
+
+model Incident {
+  id          String         @id @default(cuid())
+  stationId   String
+  title       String
+  description String         @default("")
+  status      IncidentStatus @default(OPEN)
+  roomId      String?
+  openedAt    DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  resolvedAt  DateTime?
+
+  station   Station    @relation(fields: [stationId], references: [id], onDelete: Cascade)
+  room      Room?      @relation(fields: [roomId], references: [id])
+  eventLogs EventLog[]
+
+  @@index([stationId])
+  @@index([status])
+}
+
+model SimulationState {
+  id             String    @id @default(cuid())
+  stationId      String    @unique
+  tickCount      Int       @default(0)
+  /// Monotonic simulation clock (arbitrary units, e.g. in-game seconds)
+  simTime        Float     @default(0)
+  epochStartedAt DateTime  @default(now())
+  lastTickAt     DateTime?
+  isPaused       Boolean   @default(false)
+  tickIntervalMs Int       @default(1000)
+
+  station Station @relation(fields: [stationId], references: [id], onDelete: Cascade)
+}
+
+model Task {
+  id           String     @id @default(cuid())
+  stationId    String
+  title        String
+  description  String     @default("")
+  status       TaskStatus @default(TODO)
+  priority     Int        @default(0)
+  assigneeId   String?
+  targetRoomId String?
+  failureReason String?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  completedAt  DateTime?
+
+  station    Station @relation(fields: [stationId], references: [id], onDelete: Cascade)
+  assignee   Agent?  @relation(fields: [assigneeId], references: [id])
+  targetRoom Room?   @relation("TaskTargetRoom", fields: [targetRoomId], references: [id])
+
+  @@index([stationId])
+  @@index([assigneeId])
+}
+
+model AgentActionHistory {
+  id         String        @id @default(cuid())
+  stationId  String
+  agentId    String
+  roomId     String?
+  actionKey  String
+  outcome    ActionOutcome
+  summary    String
+  target     String        @default("")
+  payload    String        @default("{}")
+  createdAt  DateTime      @default(now())
+
+  station Station @relation(fields: [stationId], references: [id], onDelete: Cascade)
+  agent   Agent   @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  room    Room?   @relation(fields: [roomId], references: [id])
+
+  @@index([stationId, createdAt])
+  @@index([agentId, createdAt])
+  @@index([roomId])
+}
+
+/// Per-room or station-level resource levels (power, water, biomass, morale, etc.)
+model ResourceState {
+  id         String   @id @default(cuid())
+  stationId  String
+  roomId     String?
+  resourceKey String
+  value      Float    @default(0)
+  unit       String   @default("")
+  updatedAt  DateTime @updatedAt
+
+  station Station @relation(fields: [stationId], references: [id], onDelete: Cascade)
+  room    Room?   @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  @@unique([stationId, roomId, resourceKey])
+  @@index([stationId])
+}
